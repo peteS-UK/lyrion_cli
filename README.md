@@ -5,7 +5,7 @@
 [![maintainer](https://img.shields.io/badge/maintainer-%20%40petes--UK-blue.svg)](#)
 [![version](https://img.shields.io/github/v/release/peteS-UK/lyrion_cli)](#)
 
-This repo contains a Home Assistant integration to add two actions for the Lyrion/Squeezebox CLI/API. These duplicate the call_method and call_query actions which already exist in the core Squeezebox integration, which we believe at some point may be depreacted, due to a desire from the core Home Assistant team to restrict access to complex APIs in favour of more use specific actions. The new actions are called method and query. The only difference is that the new query action will return its result using the modern response variable mechanism, rather than call_query which stored the result in a state attribute.
+This repo contains a Home Assistant integration with actions for the Lyrion/Squeezebox CLI/API. The `method` and `query` actions duplicate the call_method and call_query actions which already exist in the core Squeezebox integration, which we believe at some point may be depreacted, due to a desire from the core Home Assistant team to restrict access to complex APIs in favour of more use specific actions. The `query` action returns its result using the modern response variable mechanism, rather than call_query which stored the result in a state attribute.
 
 For a query action, you can target either a Squeezebox device, or a Squeezebox media player entity. Only one device or entity may be targetted by each query. For a method action, you can target multiple devices or entities, or a combination of both.
 
@@ -37,3 +37,45 @@ In addition, the query action supports an additional timeout attribute
 | Data attribute | Optional | Description                                                                          |
 | -------------- | -------- | ------------------------------------------------------------------------------------ |
 | `timeout`      | yes      | The number of seconds to wait before the query times out. The default is 10 seconds. |
+
+### Get alarm data
+
+The `lyrion_cli.get_alarm_data` action targets one Squeezebox device or media player
+entity. Its response contains `count`, the player's overall `alarms_enabled` setting
+(a boolean), and up to the first 100 alarms in `alarms_loop`. Without an `alarm_id`,
+`count` is the total returned by LMS, which may exceed the number of alarms in the
+list. Optionally supply `alarm_id` to filter the list; `count` is then the number of
+matches in the first 100 alarms, or zero if none match.
+
+```yaml
+action: lyrion_cli.get_alarm_data
+target:
+  entity_id: media_player.example
+data:
+  alarm_id: f49df869
+response_variable: alarm_data
+```
+
+You might use this response data to create a sensor entity for the alarm data.  For example
+
+```yaml
+template:
+  - triggers:
+      - trigger: time_pattern
+        minutes: "/15"
+      - trigger: homeassistant
+        event: start
+    actions:
+      - action: lyrion_cli.get_alarm_data
+        target:
+          entity_id: media_player.kitchen
+        response_variable: alarm_data
+    sensor:
+      - name: "Kitchen Alarms"
+        unique_id: kitchen_lyrion_alarms
+        state: "{{ alarm_data.count | default(0) }}"
+        attributes:
+          alarms_enabled: "{{ alarm_data.alarms_enabled | default(false) }}"
+          alarms: "{{ alarm_data.alarms_loop | default([]) }}"
+
+```

@@ -36,3 +36,14 @@ query:
       selector:
         number:
           unit_of_measurement: seconds
+get_alarm_data:
+  target:
+    entity:
+      integration: squeezebox
+      domain: media_player
+  fields:
+    alarm_id:
+      required: false
+      example: f49df869
+      selector:
+        text:

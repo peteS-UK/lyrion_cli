@@ -24,6 +24,16 @@
                 }
             }
         },
+        "get_alarm_data": {
+            "name": "Get alarm data",
+            "description": "Retrieve up to 100 alarms for one Squeezebox player.",
+            "fields": {
+                "alarm_id": {
+                    "name": "Alarm ID",
+                    "description": "Optionally filter the alarms_loop list to this alarm ID."
+                }
+            }
+        },
         "query": {
             "name": "Query",
             "description": "Calls a custom Squeezebox JSONRPC API.",

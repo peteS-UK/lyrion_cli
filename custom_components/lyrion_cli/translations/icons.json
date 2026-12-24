@@ -5,6 +5,9 @@
         },
         "query": {
             "service": "mdi:database"
+        },
+        "get_alarm_data": {
+            "service": "mdi:alarm"
         }
     }
 }
