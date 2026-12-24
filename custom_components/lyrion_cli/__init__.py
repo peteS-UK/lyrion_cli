@@ -39,7 +39,14 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.device_registry import DeviceEntry
 from homeassistant.helpers.typing import ConfigType
 
-from .const import ATTR_PARAMETERS, ATTR_TIMEOUT, CONF_HTTPS, DOMAIN, TIMEOUT
+from .const import (
+    ATTR_ALARM_ID,
+    ATTR_PARAMETERS,
+    ATTR_TIMEOUT,
+    CONF_HTTPS,
+    DOMAIN,
+    TIMEOUT,
+)
 
 CLI_SCHEMA = probatio.Schema(
     {
@@ -50,6 +57,14 @@ CLI_SCHEMA = probatio.Schema(
             cv.ensure_list, probatio.Length(min=1), [cv.string]
         ),
         probatio.Optional(ATTR_TIMEOUT): probatio.Coerce(float),
+    }
+)
+
+ALARMS_SCHEMA = probatio.Schema(
+    {
+        probatio.Optional(ATTR_DEVICE_ID): probatio.All(cv.ensure_list, [cv.string]),
+        probatio.Optional(ATTR_ENTITY_ID): probatio.All(cv.ensure_list, [cv.string]),
+        probatio.Optional(ATTR_ALARM_ID): cv.string,
     }
 )
 
@@ -255,6 +270,50 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             if result != {}:
                 raise ServiceValidationError(f"Method {call.data[ATTR_COMMAND]} failed")
 
+    async def async_get_alarm_data_service(call: ServiceCall) -> ServiceResponse:
+        """Return alarms for one player, optionally filtered by alarm ID."""
+        players = await async_get_players(call=call)
+        if len(players) == 0:
+            raise ServiceValidationError("You must select either a device or entity.")
+        if len(players) > 1:
+            raise ServiceValidationError("Please choose only 1 device or entity.")
+
+        result = await async_query(players[0], "alarms", "0", "100")
+        if result is None:
+            raise ServiceValidationError("Action returned no result")
+
+        count = result.get("count")
+        alarms = result.get("alarms_loop")
+        if alarms is None and count in (0, "0"):
+            alarms = []
+        if (
+            not (
+                isinstance(count, int)
+                and not isinstance(count, bool)
+                and count >= 0
+                or isinstance(count, str)
+                and count.isdecimal()
+            )
+            or not isinstance(alarms, list)
+            or not all(isinstance(alarm, dict) and "id" in alarm for alarm in alarms)
+        ):
+            raise ServiceValidationError("Invalid alarms response from LMS")
+        if ATTR_ALARM_ID in call.data:
+            alarms = [
+                alarm for alarm in alarms if alarm["id"] == call.data[ATTR_ALARM_ID]
+            ]
+            count = len(alarms)
+
+        prefs = await async_query(players[0], "playerpref", "alarmsEnabled", "?")
+        if prefs is None or prefs.get("_p2") not in ("0", "1", 0, 1):
+            raise ServiceValidationError("Unable to retrieve alarms enabled setting")
+
+        return {
+            "count": count,
+            "alarms_enabled": prefs["_p2"] in ("1", 1),
+            "alarms_loop": alarms,
+        }
+
     # Register our service with Home Assistant.
     hass.services.async_register(
         DOMAIN,
@@ -268,6 +327,13 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         "method",
         async_method_service,
         schema=CLI_SCHEMA,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        "get_alarm_data",
+        async_get_alarm_data_service,
+        schema=ALARMS_SCHEMA,
+        supports_response=SupportsResponse.ONLY,
     )
 
     # Return boolean to indicate that initialization was successfully.
